@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatItem } from "../agent/useAgent";
+import { aiEnabled } from "../api";
 
 const SUGGESTIONS = [
   "Cắt bỏ các đoạn im lặng",
@@ -43,7 +44,13 @@ export function AgentChat({ chat, busy, status, onSend, onReset }: Props) {
         )}
       </div>
       <div className="chat" ref={listRef}>
-        {chat.length === 0 && (
+        {!aiEnabled && (
+          <div className="msg error">
+            Trợ lý AI chưa được bật (chưa có khóa Claude). Bạn vẫn chỉnh tay được, và các nút Cắt im lặng, Phụ đề tự động,
+            Xuất video ở trên vẫn hoạt động.
+          </div>
+        )}
+        {aiEnabled && chat.length === 0 && (
           <div className="chat-empty">
             <p>Nói cho mình biết bạn muốn chỉnh video thế nào, mình sẽ tự làm. Ví dụ:</p>
             <div className="chips">
@@ -82,7 +89,7 @@ export function AgentChat({ chat, busy, status, onSend, onReset }: Props) {
             }
           }}
         />
-        <button className="btn primary" disabled={busy || !text.trim()}>
+        <button className="btn primary" disabled={busy || !text.trim() || !aiEnabled}>
           Gửi
         </button>
       </form>

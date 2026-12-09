@@ -130,7 +130,7 @@ async function readJson<T>(request: Request): Promise<T> {
 async function handleAuth(request: Request, env: Env, action: string) {
   if (action === "me" && request.method === "GET") {
     const storage = getStorage(env);
-    return json({ user: await getUser(request, env), storage: storage ? { kind: storage.kind, maxBytes: storage.maxBytes } : null });
+    return json({ user: await getUser(request, env), storage: storage ? { kind: storage.kind, maxBytes: storage.maxBytes } : null, ai: !!env.ANTHROPIC_API_KEY });
   }
   if (action === "logout" && request.method === "POST") {
     const token = getCookie(request, "dn_session");
@@ -288,7 +288,7 @@ async function handleMedia(request: Request, env: Env, user: SessionUser, id?: s
 
 async function handleAgent(request: Request, env: Env) {
   if (request.method !== "POST") throw new HttpError(405, "Phương thức không hỗ trợ.");
-  if (!env.ANTHROPIC_API_KEY) throw new HttpError(500, "Máy chủ chưa đặt ANTHROPIC_API_KEY.");
+  if (!env.ANTHROPIC_API_KEY) throw new HttpError(503, "Trợ lý AI chưa được bật: người quản lý cần thêm ANTHROPIC_API_KEY trong Cloudflare. Các nút Cắt im lặng, Phụ đề tự động và Xuất video vẫn dùng được.");
   const body = await readJson<{ messages?: BetaMessageParam[] }>(request);
   const messages = body.messages;
   if (!Array.isArray(messages) || messages.length === 0 || messages.length > 200) {

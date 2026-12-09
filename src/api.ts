@@ -16,11 +16,14 @@ const post = (body: unknown, method = "POST"): RequestInit => ({ method, body: J
 export type StorageInfo = { kind: "r2" | "github"; maxBytes: number } | null;
 /** Thông tin nơi lưu file, lấy từ máy chủ khi mở trang. */
 export let storageInfo: StorageInfo = null;
+/** Máy chủ đã có khóa Claude chưa. */
+export let aiEnabled = true;
 
 export const api = {
   me: async () => {
-    const r = await call<{ user: User | null; storage: StorageInfo }>("auth/me");
+    const r = await call<{ user: User | null; storage: StorageInfo; ai?: boolean }>("auth/me");
     storageInfo = r.storage;
+    aiEnabled = r.ai !== false;
     return r;
   },
   login: (email: string, password: string) => call<{ user: User }>("auth/login", post({ email, password })),
