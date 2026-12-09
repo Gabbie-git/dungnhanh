@@ -9,7 +9,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { AGENT_SYSTEM_PROMPT, AGENT_TOOLS } from "../shared/agentTools";
-import { getStorage, StorageError, type StorageEnv } from "./storage";
+import { d1Storage, getStorage, StorageError, type StorageEnv } from "./storage";
 
 export interface Env extends StorageEnv {
   DB: D1Database;
@@ -38,6 +38,7 @@ const SCHEMA = [
   "CREATE TABLE IF NOT EXISTS media ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, duration REAL NOT NULL DEFAULT 0, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL )",
   "CREATE INDEX IF NOT EXISTS idx_media_user ON media(user_id, created_at DESC)",
   "CREATE TABLE IF NOT EXISTS settings ( key TEXT PRIMARY KEY, value TEXT NOT NULL )",
+  "CREATE TABLE IF NOT EXISTS media_chunks ( key TEXT NOT NULL, idx INTEGER NOT NULL, data BLOB NOT NULL, PRIMARY KEY (key, idx) )",
 ];
 
 // ---------- Cài đặt chung (lưu trong D1, chủ trang chỉnh trong ứng dụng) ----------
@@ -74,7 +75,9 @@ async function resolveStorage(env: Env) {
   if (direct) return direct;
   const token = await getSetting(env, "github_token");
   const repo = (await getSetting(env, "github_repo")) ?? env.GITHUB_REPO;
-  return token && repo ? getStorage({ ...env, GITHUB_TOKEN: token, GITHUB_REPO: repo }) : null;
+  if (token && repo) return getStorage({ ...env, GITHUB_TOKEN: token, GITHUB_REPO: repo })!;
+  // Mặc định: lưu ngay trong D1, không cần cài đặt gì.
+  return d1Storage(env.DB);
 }
 let schemaReady: Promise<unknown> | null = null;
 function ensureSchema(env: Env) {

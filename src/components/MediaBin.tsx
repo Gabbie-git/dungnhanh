@@ -77,7 +77,7 @@ export function MediaBin({ media, onUploaded, onDeleted, onAddToTimeline, onAddM
       <p className="hint">
         Hoặc kéo thả file vào đây.{" "}
         {storageInfo
-          ? `File được lưu trên ${storageInfo.kind === "github" ? "GitHub" : "Cloudflare R2"} (tối đa ${Math.round(storageInfo.maxBytes / 1048576)}MB mỗi file), mở ở máy nào cũng có.`
+          ? `File được lưu trên ${storageInfo.kind === "github" ? "GitHub" : storageInfo.kind === "d1" ? "máy chủ" : "Cloudflare R2"} (tối đa ${Math.round(storageInfo.maxBytes / 1048576)}MB mỗi file), mở ở máy nào cũng có.`
           : "Máy chủ chưa cài nơi lưu file nên chưa tải lên được."}
       </p>
       {error && <p className="error">{error}</p>}

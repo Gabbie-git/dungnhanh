@@ -13,7 +13,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const post = (body: unknown, method = "POST"): RequestInit => ({ method, body: JSON.stringify(body) });
 
-export type StorageInfo = { kind: "r2" | "github"; maxBytes: number } | null;
+export type StorageInfo = { kind: "r2" | "github" | "d1"; maxBytes: number } | null;
 export interface MeResponse {
   user: User | null;
   owner?: boolean;

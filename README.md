@@ -47,7 +47,10 @@ Cơ sở dữ liệu D1 và các bảng dữ liệu được **tạo tự độn
 
 ### Lưu trữ file
 
-Mặc định, video/nhạc/ảnh được lưu vào **một kho GitHub riêng** (miễn phí, không cần bật gì thêm trên Cloudflare):
+Mặc định, video/nhạc/ảnh được lưu **ngay trong cơ sở dữ liệu D1** của trang: không cần cài gì, mỗi file tối đa 25MB,
+gói miễn phí có 5GB. Khi cần nhiều chỗ hơn, có thể chuyển sang **kho GitHub riêng** hoặc **Cloudflare R2**.
+
+Chuyển sang kho GitHub:
 
 1. Tạo kho mới tại [github.com/new](https://github.com/new), tên `dungnhanh-storage`, chọn **Private**, tick **Add a README file** (kho phải có ít nhất 1 commit).
 2. Tạo token tại [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new):

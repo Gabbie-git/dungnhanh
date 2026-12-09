@@ -12,7 +12,7 @@ export interface StorageEnv {
 }
 
 export interface Storage {
-  kind: "r2" | "github";
+  kind: "r2" | "github" | "d1";
   maxBytes: number;
   put(key: string, body: ReadableStream | ArrayBuffer, mime: string, size: number): Promise<number>;
   /** Trả về Response (hỗ trợ Range) hoặc null nếu không có. */
@@ -162,6 +162,61 @@ function githubStorage(token: string, repo: string, branch?: string, apiBase = "
         body: JSON.stringify({ message: `Xóa ${key}`, sha, ...(branch ? { branch } : {}) }),
       });
       if (!res.ok && res.status !== 404) await fail(res, "xóa file");
+    },
+  };
+}
+
+// Lưu file ngay trong cơ sở dữ liệu D1 (chia thành từng mảnh 1,5MB). Không cần cài đặt gì thêm.
+const CHUNK = 1_500_000;
+export function d1Storage(db: D1Database): Storage {
+  return {
+    kind: "d1",
+    maxBytes: 25 * 1024 * 1024,
+    async put(key, body) {
+      const bytes = new Uint8Array(body instanceof ArrayBuffer ? body : await new Response(body).arrayBuffer());
+      const stmts: D1PreparedStatement[] = [db.prepare("DELETE FROM media_chunks WHERE key = ?").bind(key)];
+      for (let i = 0, idx = 0; i < bytes.length; i += CHUNK, idx++) {
+        stmts.push(db.prepare("INSERT INTO media_chunks (key, idx, data) VALUES (?, ?, ?)").bind(key, idx, bytes.slice(i, i + CHUNK)));
+      }
+      // ghi từng nhóm nhỏ để không vượt giới hạn một lần gửi
+      for (let i = 0; i < stmts.length; i += 4) await db.batch(stmts.slice(i, i + 4));
+      return bytes.length;
+    },
+    async get(key, request, mime) {
+      const meta = await db
+        .prepare("SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(data)), 0) AS size FROM media_chunks WHERE key = ?")
+        .bind(key)
+        .first<{ n: number; size: number }>();
+      if (!meta || meta.n === 0) return null;
+      const size = meta.size;
+      const r = parseRange(request.headers.get("range"), size);
+      const start = r ? r.start : 0;
+      const end = r ? r.end : size - 1;
+      const first = Math.floor(start / CHUNK);
+      const last = Math.floor(end / CHUNK);
+      const headers = new Headers({
+        "content-type": mime,
+        "accept-ranges": "bytes",
+        "cache-control": "private, max-age=86400",
+        "content-length": String(end - start + 1),
+      });
+      if (r) headers.set("content-range", `bytes ${start}-${end}/${size}`);
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (let idx = first; idx <= last; idx++) {
+            const row = await db.prepare("SELECT data FROM media_chunks WHERE key = ? AND idx = ?").bind(key, idx).first<{ data: ArrayBuffer | number[] }>();
+            if (!row) break;
+            const buf = row.data instanceof ArrayBuffer ? new Uint8Array(row.data) : new Uint8Array(row.data);
+            const base = idx * CHUNK;
+            controller.enqueue(buf.subarray(Math.max(0, start - base), Math.min(buf.length, end - base + 1)));
+          }
+          controller.close();
+        },
+      });
+      return new Response(stream, { status: r ? 206 : 200, headers });
+    },
+    async delete(key) {
+      await db.prepare("DELETE FROM media_chunks WHERE key = ?").bind(key).run();
     },
   };
 }

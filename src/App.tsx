@@ -55,7 +55,7 @@ function OwnerPanel({ me, onChanged }: { me: MeResponse; onChanged: () => void }
   const [repo, setRepo] = useState(me.githubRepo ?? "");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(!me.storage);
+  const [open, setOpen] = useState(false);
 
   const save = async () => {
     setBusy(true);
@@ -85,12 +85,14 @@ function OwnerPanel({ me, onChanged }: { me: MeResponse; onChanged: () => void }
         <div>
           <b>Nơi lưu video:</b>{" "}
           {me.storage ? (
-            <span className="ok">✓ {me.storage.kind === "github" ? `GitHub (${me.githubRepo})` : "Cloudflare R2"}</span>
+            <span className="ok">
+              ✓ {me.storage.kind === "github" ? `GitHub (${me.githubRepo})` : me.storage.kind === "d1" ? "Cơ sở dữ liệu của trang (có sẵn, tối đa 25MB mỗi file)" : "Cloudflare R2"}
+            </span>
           ) : (
             <span className="error">chưa kết nối, chưa tải video lên được</span>
           )}
         </div>
-        {me.storage?.kind !== "r2" && <button className="btn ghost" onClick={() => setOpen((o) => !o)}>{open ? "Ẩn" : "Đổi"}</button>}
+        {me.storage?.kind !== "r2" && <button className="btn ghost" onClick={() => setOpen((o) => !o)}>{open ? "Ẩn" : "Chuyển sang GitHub"}</button>}
       </div>
       {open && me.storage?.kind !== "r2" && (
         <div className="owner-form">
