@@ -1,0 +1,31 @@
+{
+  "name": "dungnhanh",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "wrangler dev",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b",
+    "deploy": "npm run build && wrangler deploy",
+    "db:init:local": "wrangler d1 execute dungnhanh-db --local --file=schema.sql",
+    "db:init": "wrangler d1 execute dungnhanh-db --remote --file=schema.sql"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@ffmpeg/ffmpeg": "^0.12.15",
+    "@ffmpeg/util": "^0.12.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261207.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "wrangler": "^4.172.1"
+  }
+}
