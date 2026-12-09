@@ -39,65 +39,40 @@ Trợ lý AI hoạt động theo vòng lặp: trình duyệt gửi yêu cầu k�
 cho tới khi xong. Danh sách lệnh nằm trong [`shared/agentTools.ts`](shared/agentTools.ts), phần thực thi trong
 [`src/agent/tools.ts`](src/agent/tools.ts). Muốn thêm khả năng mới cho trợ lý, chỉ cần thêm lệnh vào hai file này.
 
-## Triển khai lên Cloudflare (khoảng 10 phút)
+## Triển khai lên Cloudflare
 
-Bạn cần: [Node.js](https://nodejs.org) 20 trở lên, tài khoản Cloudflare, và khóa API Claude.
+Bạn cần tài khoản Cloudflare và khóa API Claude (lấy tại [console.anthropic.com](https://console.anthropic.com) → **API Keys** → **Create Key**).
+Cơ sở dữ liệu D1, kho R2 và các bảng dữ liệu được **tạo tự động** ở lần deploy và lần mở trang đầu tiên.
 
-### 1. Tải mã và cài đặt
+### Cách 1: Qua giao diện Cloudflare (không cần cài gì)
+
+1. Vào **Cloudflare Dashboard → R2** và bấm kích hoạt R2 nếu chưa làm (gói miễn phí 10GB, có thể phải nhập thẻ nhưng không bị trừ tiền nếu dùng trong hạn mức).
+2. **Workers & Pages → Create → Import a repository**, chọn kho GitHub này. Để mặc định: Build command trống, Deploy command `npx wrangler deploy`.
+3. Sau lần deploy đầu, vào **dungnhanh → Settings → Variables and Secrets → Add**, thêm 2 mục loại **Secret**:
+   - `ANTHROPIC_API_KEY`: khóa API Claude
+   - `INVITE_CODE`: mã mời bạn tự đặt, ví dụ `hoi-ban-than-2026`
+4. Mở địa chỉ `https://dungnhanh.<tên-bạn>.workers.dev`, đăng ký bằng mã mời, rồi gửi địa chỉ và mã mời cho bạn bè.
+
+Từ đó, mỗi lần có mã mới trên nhánh `main`, Cloudflare tự build và cập nhật trang.
+
+### Cách 2: Bằng dòng lệnh
+
+Cần [Node.js](https://nodejs.org) 20 trở lên.
 
 ```bash
 git clone https://github.com/Gabbie-git/dungnhanh.git
 cd dungnhanh
 npm install
-npx wrangler login        # mở trình duyệt để đăng nhập Cloudflare
-```
-
-### 2. Tạo cơ sở dữ liệu D1 và kho R2
-
-```bash
-npx wrangler d1 create dungnhanh-db
-```
-
-Lệnh trên in ra một `database_id`. Mở file `wrangler.jsonc` và thay dòng
-`"database_id": "00000000-0000-0000-0000-000000000000"` bằng mã vừa nhận.
-
-```bash
-npx wrangler r2 bucket create dungnhanh-media
-npm run db:init           # tạo các bảng trong D1
-```
-
-> Nếu lệnh tạo R2 báo lỗi, vào **Cloudflare Dashboard → R2** và bấm kích hoạt R2 một lần (gói miễn phí có 10GB).
-
-### 3. Đặt khóa bí mật
-
-Lấy khóa API Claude tại [console.anthropic.com](https://console.anthropic.com) → **API Keys** → **Create Key**.
-
-```bash
+npx wrangler login                          # đăng nhập Cloudflare
+npx wrangler deploy                         # tự build, tự tạo D1 + R2, rồi đưa lên mạng
 npx wrangler secret put ANTHROPIC_API_KEY   # dán khóa Claude
-npx wrangler secret put INVITE_CODE         # tự đặt một mã mời, ví dụ: hoi-ban-than-2026
+npx wrangler secret put INVITE_CODE         # tự đặt mã mời
 ```
-
-### 4. Đưa lên mạng
-
-```bash
-npm run deploy
-```
-
-Wrangler in ra địa chỉ dạng `https://dungnhanh.<tên-bạn>.workers.dev`. Gửi địa chỉ này kèm **mã mời** cho bạn bè
-để họ đăng ký tài khoản.
-
-### Tự động cập nhật khi đẩy mã lên GitHub (tùy chọn)
-
-Vào **Cloudflare Dashboard → Workers & Pages → dungnhanh → Settings → Builds → Connect** và chọn kho GitHub này.
-Đặt **Build command** là `npm run build`, **Deploy command** là `npx wrangler deploy`.
-Từ đó mỗi lần có mã mới trên nhánh `main`, trang web sẽ tự cập nhật.
 
 ## Chạy thử trên máy
 
 ```bash
 cp .dev.vars.example .dev.vars    # rồi điền ANTHROPIC_API_KEY và INVITE_CODE
-npm run db:init:local
-npm run build
 npx wrangler dev                  # cửa sổ 1: máy chủ API tại http://localhost:8787
 npm run dev                       # cửa sổ 2: giao diện tại http://localhost:5173 (tự tải lại khi sửa code)
 ```

@@ -30,6 +30,24 @@ const SESSION_DAYS = 30;
 const NON_STRICT_TOOLS = new Set(["split_at", "delete_clip", "delete_text", "remove_music", "set_transition"]);
 const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // gói miễn phí của Workers giới hạn body ~100MB
 
+// Tự tạo bảng trong D1 ở lần chạy đầu (giống schema.sql), nên không cần chạy lệnh khởi tạo riêng.
+const SCHEMA = [
+  "CREATE TABLE IF NOT EXISTS users ( id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, name TEXT NOT NULL, password_hash TEXT NOT NULL, salt TEXT NOT NULL, created_at INTEGER NOT NULL )",
+  "CREATE TABLE IF NOT EXISTS sessions ( token TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL )",
+  "CREATE TABLE IF NOT EXISTS projects ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, data TEXT NOT NULL, updated_at INTEGER NOT NULL )",
+  "CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, updated_at DESC)",
+  "CREATE TABLE IF NOT EXISTS media ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, duration REAL NOT NULL DEFAULT 0, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL )",
+  "CREATE INDEX IF NOT EXISTS idx_media_user ON media(user_id, created_at DESC)",
+];
+let schemaReady: Promise<unknown> | null = null;
+function ensureSchema(env: Env) {
+  schemaReady ??= env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))).catch((e) => {
+    schemaReady = null;
+    throw e;
+  });
+  return schemaReady;
+}
+
 class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
@@ -368,6 +386,7 @@ export default {
         if (request.method !== "GET" && origin && new URL(origin).host !== url.host) {
           throw new HttpError(403, "Không được phép.");
         }
+        await ensureSchema(env);
         return await handleApi(request, env, path);
       } catch (err) {
         if (err instanceof HttpError) return json({ error: err.message }, err.status);

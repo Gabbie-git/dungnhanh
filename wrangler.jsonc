@@ -4,6 +4,8 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // wrangler tự build giao diện trước khi deploy, nên Build command trên Cloudflare để trống cũng được.
+  "build": { "command": "npm run build", "watch_dir": ["src", "shared"] },
   "assets": {
     "directory": "./dist",
     "not_found_handling": "single-page-application",
@@ -12,9 +14,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "dungnhanh-db",
-      // Thay bằng database_id bạn nhận được khi chạy: npx wrangler d1 create dungnhanh-db
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_name": "dungnhanh-db"
+      // Không cần database_id: lần deploy đầu wrangler tự tạo cơ sở dữ liệu và kho R2.
     }
   ],
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dungnhanh-media" }],
