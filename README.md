@@ -9,6 +9,7 @@ Mã nguồn mở, chạy trên Cloudflare (gần như miễn phí với nhóm b�
 
 | | |
 |---|---|
+| ✨ **Tạo video tự động** | Chỉ cần chọn video: app tự lấy đoạn hay nhất, cắt khớp nhịp, thêm nhạc tự sáng tác theo tâm trạng (không lo bản quyền), tiêu đề và xuất MP4. Không cần khóa AI |
 | ✂️ **Chỉnh sửa cơ bản** | Timeline, cắt đôi đoạn, xóa, sắp xếp, đổi tốc độ, chỉnh âm lượng, hoàn tác/làm lại |
 | 🔤 **Chữ & phụ đề** | Thêm chữ tiếng Việt có dấu (font Be Vietnam Pro), đổi vị trí, màu, cỡ |
 | 💬 **Phụ đề tự động** | Nhận giọng nói tiếng Việt bằng Whisper (Cloudflare Workers AI) |
@@ -120,6 +121,7 @@ worker/          máy chủ Cloudflare Worker: đăng nhập, lưu trữ, gọi 
 src/
   components/    giao diện: Editor, Timeline, Preview, MediaBin, Inspector, AgentChat
   agent/         vòng lặp trợ lý AI và phần thực thi lệnh
+  auto/          tự động dựng (chọn đoạn hay, cắt theo nhịp) và tự sáng tác nhạc nền
   ffmpeg.ts      xuất video, tìm im lặng, tách âm thanh (ffmpeg.wasm)
   timeline.ts    các phép cắt ghép trên timeline
 schema.sql       cấu trúc cơ sở dữ liệu D1

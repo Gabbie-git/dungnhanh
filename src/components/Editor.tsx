@@ -7,6 +7,8 @@ import { autoSubtitles, removeSilence, type ToolContext } from "../agent/tools";
 import { exportProject, outputSize } from "../ffmpeg";
 import { clampProject, clipDuration, clipStarts, deleteRange, formatTime, splitAt, totalDuration, uid } from "../timeline";
 import { AgentChat } from "./AgentChat";
+import { AutoEditDialog } from "./AutoEditDialog";
+import type { AutoResult } from "../auto/autoEdit";
 import { Inspector } from "./Inspector";
 import { MediaBin } from "./MediaBin";
 import { Preview } from "./Preview";
@@ -15,6 +17,7 @@ import { Timeline, type Selection } from "./Timeline";
 interface Props {
   projectId: string;
   onBack: () => void;
+  autoOpen?: boolean;
 }
 
 interface ExportState {
@@ -25,7 +28,9 @@ interface ExportState {
   fileName?: string;
 }
 
-export function Editor({ projectId, onBack }: Props) {
+export function Editor({ projectId, onBack, autoOpen }: Props) {
+  const [showAuto, setShowAuto] = useState(!!autoOpen);
+  const [pendingExport, setPendingExport] = useState(false);
   const [project, setProject] = useState<Project | null>(null);
   const [mediaList, setMediaList] = useState<MediaItem[]>([]);
   const [data, setDataState] = useState<ProjectData>(emptyProjectData());
@@ -130,6 +135,25 @@ export function Editor({ projectId, onBack }: Props) {
     [media, project],
   );
 
+  // ---------- tự động dựng ----------
+  const onAutoDone = (r: AutoResult, exportNow: boolean) => {
+    setMediaList((l) => [...r.newMedia, ...l.filter((m) => !r.newMedia.some((n) => n.id === m.id))]);
+    setData(r.data);
+    setSelection(null);
+    setTime(0);
+    setShowAuto(false);
+    setStatus(r.summary);
+    setTimeout(() => setStatus((s) => (s === r.summary ? null : s)), 6000);
+    if (exportNow) setPendingExport(true);
+  };
+  useEffect(() => {
+    if (!pendingExport) return;
+    // đợi tới khi file nhạc mới đã có trong danh sách
+    if (!dataRef.current.music.every((m) => media.has(m.mediaId))) return;
+    setPendingExport(false);
+    exportVideo("normal").catch(() => {});
+  }, [pendingExport, media, exportVideo]);
+
   // ---------- trợ lý AI ----------
   const ctxRef = useRef<ToolContext>(null as unknown as ToolContext);
   ctxRef.current = {
@@ -215,6 +239,7 @@ export function Editor({ projectId, onBack }: Props) {
           {saveState === "saved" ? "✓ Đã lưu" : saveState === "saving" ? "Đang lưu…" : saveState === "error" ? "⚠ Chưa lưu được" : "•"}
         </span>
         <div className="spacer" />
+        <button className="btn magic" onClick={() => setShowAuto(true)}>✨ Tự động dựng</button>
         <button className="btn" onClick={() => runBusy(() => removeSilence(ctxRef.current, -35, 0.6))} disabled={!!status || !data.clips.length}>✂ Cắt im lặng</button>
         <button className="btn" onClick={() => runBusy(() => autoSubtitles(ctxRef.current, "bottom"))} disabled={!!status || !data.clips.length}>💬 Phụ đề tự động</button>
         <button className="btn primary" onClick={() => runBusy(() => exportVideo("normal"))} disabled={!!exp && !exp.url && !exp.error || !data.clips.length}>⬇ Xuất video</button>
@@ -255,6 +280,15 @@ export function Editor({ projectId, onBack }: Props) {
         </div>
         <Timeline data={data} media={media} time={time} zoom={zoom} selection={selection} onSeek={(t) => { setPlaying(false); setTime(t); }} onSelect={setSelection} />
       </div>
+
+      {showAuto && (
+        <AutoEditDialog
+          media={mediaList}
+          onUploaded={(m) => setMediaList((l) => [m, ...l])}
+          onDone={onAutoDone}
+          onClose={() => setShowAuto(false)}
+        />
+      )}
 
       {exp && (
         <div className="modal-backdrop">

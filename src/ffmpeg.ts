@@ -322,3 +322,37 @@ export async function exportProject(data: ProjectData, media: Map<string, MediaI
   report(1, "Xong!");
   return new Blob([out as BlobPart], { type: "video/mp4" });
 }
+
+// ---------- Dùng cho chế độ tự động dựng ----------
+
+/** Độ to (LUFS, mỗi 0,1 giây) của một khoảng trong file gốc. Trả về [] nếu không có tiếng. */
+export async function loudnessProfile(mediaId: string, from: number, duration: number): Promise<number[]> {
+  const ff = await getFFmpeg();
+  if (!(await hasAudio(ff, mediaId))) return [];
+  const input = await ensureInput(ff, mediaId);
+  const { log } = await run(ff, [
+    "-hide_banner",
+    "-ss", String(from),
+    "-t", String(duration),
+    "-i", input,
+    "-vn", "-af", "ebur128", "-f", "null", "-",
+  ]);
+  const values: number[] = [];
+  for (const line of log) {
+    const m = line.match(/t:\s*[\d.]+\s+.*?M:\s*(-?[\d.]+|-inf)/);
+    if (m) values.push(m[1] === "-inf" ? -120 : parseFloat(m[1]));
+  }
+  return values;
+}
+
+/** Nén file WAV thành M4A (AAC) cho nhẹ. */
+export async function wavToM4a(wav: Uint8Array): Promise<Uint8Array> {
+  const ff = await getFFmpeg();
+  await ff.writeFile("music_in.wav", wav);
+  const { code, log } = await run(ff, ["-hide_banner", "-y", "-i", "music_in.wav", "-c:a", "aac", "-b:a", "160k", "music_out.m4a"]);
+  if (code !== 0) throw new Error(`Không nén được nhạc: ${log.slice(-2).join(" ")}`);
+  const out = (await ff.readFile("music_out.m4a")) as Uint8Array;
+  await ff.deleteFile("music_in.wav").catch(() => {});
+  await ff.deleteFile("music_out.m4a").catch(() => {});
+  return out;
+}

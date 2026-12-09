@@ -175,3 +175,22 @@ input[type="color"] { padding: 2px; height: 34px; }
 .owner-form { display: grid; gap: 8px; max-width: 480px; }
 .invite { background: var(--panel-2); padding: 2px 8px; border-radius: 6px; font-size: 15px; letter-spacing: 1px; user-select: all; }
 .ok { color: var(--ok); }
+
+.auto-modal { width: min(640px, 94vw); max-height: 92vh; overflow-y: auto; gap: 12px; }
+.auto-section { display: grid; gap: 6px; }
+.auto-section.row { grid-template-columns: 1fr 1fr; gap: 10px; }
+.auto-label { font-weight: 600; }
+.auto-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.auto-item { position: relative; border: 2px solid var(--border); border-radius: 8px; overflow: hidden; cursor: pointer; background: #000; }
+.auto-item.on { border-color: var(--accent); }
+.auto-item input { position: absolute; top: 6px; left: 6px; width: auto; z-index: 2; accent-color: var(--accent); }
+.auto-item img, .auto-item video { width: 100%; height: 70px; object-fit: cover; display: block; }
+.auto-item span { display: block; font-size: 11px; padding: 3px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--panel-2); }
+.seg { display: flex; gap: 6px; }
+.seg.wrap { flex-wrap: wrap; }
+.seg button { padding: 7px 12px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel-2); cursor: pointer; }
+.seg button.on { background: var(--accent); border-color: var(--accent); color: white; }
+.check { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.check input { width: auto; accent-color: var(--accent); }
+.btn.magic { background: linear-gradient(90deg, #ff3d6e, #a855f7); border: none; color: white; font-weight: 600; }
+.projects-actions { display: flex; gap: 8px; }

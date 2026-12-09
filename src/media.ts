@@ -40,3 +40,15 @@ export function probeFile(file: File, kind: MediaKind): Promise<{ duration: numb
     el.src = url;
   });
 }
+
+/** Đọc thông tin rồi tải 1 file lên kho. */
+export async function uploadLocalFile(file: File, onProgress?: (p: number) => void) {
+  const { uploadMedia, storageInfo } = await import("./api");
+  const kind = kindOf(file);
+  if (!kind) throw new Error(`Không hỗ trợ file "${file.name}".`);
+  if (storageInfo && file.size > storageInfo.maxBytes) {
+    throw new Error(`"${file.name}" lớn hơn ${Math.round(storageInfo.maxBytes / 1048576)}MB. Hãy nén hoặc cắt ngắn bớt rồi tải lại.`);
+  }
+  const meta = await probeFile(file, kind);
+  return uploadMedia(file, { name: file.name, kind, ...meta }, onProgress);
+}

@@ -110,7 +110,7 @@ function OwnerPanel({ me, onChanged }: { me: MeResponse; onChanged: () => void }
   );
 }
 
-function ProjectsPage({ user, me, onOpen, onLogout, onRefresh }: { user: User; me: MeResponse; onOpen: (id: string) => void; onLogout: () => void; onRefresh: () => void }) {
+function ProjectsPage({ user, me, onOpen, onLogout, onRefresh }: { user: User; me: MeResponse; onOpen: (id: string, auto?: boolean) => void; onLogout: () => void; onRefresh: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,6 +124,15 @@ function ProjectsPage({ user, me, onOpen, onLogout, onRefresh }: { user: User; m
     try {
       const r = await api.createProject(name || "Dự án mới", emptyProjectData());
       onOpen(r.project.id);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const createAuto = async () => {
+    try {
+      const r = await api.createProject(`Video tự động ${new Date().toLocaleDateString("vi-VN")}`, emptyProjectData());
+      onOpen(r.project.id, true);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -147,7 +156,10 @@ function ProjectsPage({ user, me, onOpen, onLogout, onRefresh }: { user: User; m
         {me.owner && <OwnerPanel me={me} onChanged={onRefresh} />}
         <div className="projects-head">
           <h3>Dự án của bạn</h3>
-          <button className="btn primary" onClick={create}>+ Dự án mới</button>
+          <div className="projects-actions">
+            <button className="btn magic" onClick={createAuto}>✨ Tạo video tự động</button>
+            <button className="btn primary" onClick={create}>+ Dự án mới</button>
+          </div>
         </div>
         {error && <p className="error">{error}</p>}
         {projects === null ? (
@@ -182,6 +194,7 @@ export function App() {
       setUser(r.user);
     });
   const [projectId, setProjectId] = useState<string | null>(() => new URLSearchParams(location.search).get("p"));
+  const [autoOpen, setAutoOpen] = useState(false);
 
   useEffect(() => {
     refresh().catch(() => setUser(null));
@@ -194,13 +207,16 @@ export function App() {
 
   if (user === undefined) return <div className="center-page">Đang tải…</div>;
   if (!user) return <AuthPage firstUser={!!me?.firstUser} onLogin={() => refresh()} />;
-  if (projectId) return <Editor key={projectId} projectId={projectId} onBack={() => setProjectId(null)} />;
+  if (projectId) return <Editor key={projectId} projectId={projectId} autoOpen={autoOpen} onBack={() => { setProjectId(null); setAutoOpen(false); }} />;
   return (
     <ProjectsPage
       user={user}
       me={me ?? { user, storage: null }}
       onRefresh={() => refresh()}
-      onOpen={setProjectId}
+      onOpen={(id, auto) => {
+        setAutoOpen(!!auto);
+        setProjectId(id);
+      }}
       onLogout={async () => {
         await api.logout();
         setUser(null);
