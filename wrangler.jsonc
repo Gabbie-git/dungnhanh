@@ -4,6 +4,8 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  // Giữ các biến đặt trên giao diện Cloudflare khi deploy lại
+  "keep_vars": true,
   // wrangler tự build giao diện trước khi deploy, nên Build command trên Cloudflare để trống cũng được.
   "build": { "command": "npm run build", "watch_dir": ["src", "shared"] },
   "assets": {
@@ -29,6 +31,7 @@
   }
   // Bí mật (không ghi vào file này), đặt bằng `npx wrangler secret put <TÊN>`:
   //   ANTHROPIC_API_KEY  – khóa API của Claude
-  //   INVITE_CODE        – mã mời để bạn bè đăng ký tài khoản
-  //   GITHUB_TOKEN       – token GitHub có quyền ghi vào kho GITHUB_REPO
+  // Không bắt buộc (nếu không đặt, chủ trang chỉnh ngay trong ứng dụng):
+  //   INVITE_CODE        – mã mời cố định; mặc định ứng dụng tự tạo mã và hiện cho chủ trang
+  //   GITHUB_TOKEN       – token GitHub; mặc định chủ trang dán token ở trang Dự án
 }

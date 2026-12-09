@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { ProjectSummary, User } from "../shared/types";
 import { emptyProjectData } from "../shared/types";
-import { api } from "./api";
+import { api, type MeResponse } from "./api";
 import { Editor } from "./components/Editor";
 
-function AuthPage({ onLogin }: { onLogin: (u: User) => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
+function AuthPage({ onLogin, firstUser }: { onLogin: (u: User) => void; firstUser: boolean }) {
+  const [mode, setMode] = useState<"login" | "register">(firstUser ? "register" : "login");
   const [form, setForm] = useState({ email: "", name: "", password: "", invite: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -37,7 +37,12 @@ function AuthPage({ onLogin }: { onLogin: (u: User) => void }) {
         {mode === "register" && <input placeholder="Tên của bạn" value={form.name} onChange={set("name")} />}
         <input type="email" placeholder="Email" value={form.email} onChange={set("email")} required autoComplete="email" />
         <input type="password" placeholder="Mật khẩu" value={form.password} onChange={set("password")} required autoComplete={mode === "login" ? "current-password" : "new-password"} />
-        {mode === "register" && <input placeholder="Mã mời (hỏi người quản lý nhóm)" value={form.invite} onChange={set("invite")} required />}
+        {mode === "register" && firstUser && (
+          <p className="hint">Bạn là người đầu tiên: tài khoản này sẽ là chủ trang, không cần mã mời.</p>
+        )}
+        {mode === "register" && !firstUser && (
+          <input placeholder="Mã mời (hỏi người lập trang)" value={form.invite} onChange={set("invite")} required />
+        )}
         {error && <p className="error">{error}</p>}
         <button className="btn primary block" disabled={busy}>{busy ? "Đang xử lý…" : mode === "login" ? "Đăng nhập" : "Tạo tài khoản"}</button>
       </form>
@@ -45,7 +50,67 @@ function AuthPage({ onLogin }: { onLogin: (u: User) => void }) {
   );
 }
 
-function ProjectsPage({ user, onOpen, onLogout }: { user: User; onOpen: (id: string) => void; onLogout: () => void }) {
+function OwnerPanel({ me, onChanged }: { me: MeResponse; onChanged: () => void }) {
+  const [token, setToken] = useState("");
+  const [repo, setRepo] = useState(me.githubRepo ?? "");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(!me.storage);
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await api.saveSettings({ github_token: token, github_repo: repo });
+      setToken("");
+      setMsg({ ok: true, text: "Đã kết nối GitHub. Giờ bạn tải video lên được rồi." });
+      onChanged();
+    } catch (e) {
+      setMsg({ ok: false, text: (e as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="card owner-panel">
+      <div className="owner-row">
+        <div>
+          <b>Mã mời cho bạn bè:</b> <code className="invite">{me.inviteCode}</code>
+          <div className="hint">Gửi link trang này kèm mã mời để bạn bè đăng ký.</div>
+        </div>
+        <button className="btn ghost" onClick={async () => { await api.saveSettings({ new_invite: true }); onChanged(); }}>Đổi mã</button>
+      </div>
+      <div className="owner-row">
+        <div>
+          <b>Nơi lưu video:</b>{" "}
+          {me.storage ? (
+            <span className="ok">✓ {me.storage.kind === "github" ? `GitHub (${me.githubRepo})` : "Cloudflare R2"}</span>
+          ) : (
+            <span className="error">chưa kết nối, chưa tải video lên được</span>
+          )}
+        </div>
+        {me.storage?.kind !== "r2" && <button className="btn ghost" onClick={() => setOpen((o) => !o)}>{open ? "Ẩn" : "Đổi"}</button>}
+      </div>
+      {open && me.storage?.kind !== "r2" && (
+        <div className="owner-form">
+          <label className="field">
+            <span>Kho GitHub (dạng ten-tai-khoan/ten-kho)</span>
+            <input value={repo} onChange={(e) => setRepo(e.target.value)} placeholder="Gabbie-git/dungnhanh-storage" />
+          </label>
+          <label className="field">
+            <span>Token GitHub (bắt đầu bằng github_pat_)</span>
+            <input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Dán token vào đây" autoComplete="off" />
+          </label>
+          <button className="btn primary" onClick={save} disabled={busy || !token.trim()}>{busy ? "Đang kiểm tra…" : "Kết nối"}</button>
+        </div>
+      )}
+      {msg && <p className={msg.ok ? "ok" : "error"}>{msg.text}</p>}
+    </div>
+  );
+}
+
+function ProjectsPage({ user, me, onOpen, onLogout, onRefresh }: { user: User; me: MeResponse; onOpen: (id: string) => void; onLogout: () => void; onRefresh: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -79,6 +144,7 @@ function ProjectsPage({ user, onOpen, onLogout }: { user: User; onOpen: (id: str
         <button className="btn ghost" onClick={onLogout}>Đăng xuất</button>
       </header>
       <main>
+        {me.owner && <OwnerPanel me={me} onChanged={onRefresh} />}
         <div className="projects-head">
           <h3>Dự án của bạn</h3>
           <button className="btn primary" onClick={create}>+ Dự án mới</button>
@@ -109,10 +175,16 @@ function ProjectsPage({ user, onOpen, onLogout }: { user: User; onOpen: (id: str
 
 export function App() {
   const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [me, setMe] = useState<MeResponse | null>(null);
+  const refresh = () =>
+    api.me().then((r) => {
+      setMe(r);
+      setUser(r.user);
+    });
   const [projectId, setProjectId] = useState<string | null>(() => new URLSearchParams(location.search).get("p"));
 
   useEffect(() => {
-    api.me().then((r) => setUser(r.user)).catch(() => setUser(null));
+    refresh().catch(() => setUser(null));
   }, []);
 
   useEffect(() => {
@@ -121,11 +193,13 @@ export function App() {
   }, [projectId]);
 
   if (user === undefined) return <div className="center-page">Đang tải…</div>;
-  if (!user) return <AuthPage onLogin={setUser} />;
+  if (!user) return <AuthPage firstUser={!!me?.firstUser} onLogin={() => refresh()} />;
   if (projectId) return <Editor key={projectId} projectId={projectId} onBack={() => setProjectId(null)} />;
   return (
     <ProjectsPage
       user={user}
+      me={me ?? { user, storage: null }}
+      onRefresh={() => refresh()}
       onOpen={setProjectId}
       onLogout={async () => {
         await api.logout();

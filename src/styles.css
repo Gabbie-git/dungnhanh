@@ -169,3 +169,9 @@ input[type="color"] { padding: 2px; height: 34px; }
   .preview-wrap { height: 50vh; }
   .topbar { flex-wrap: wrap; }
 }
+
+.owner-panel { display: grid; gap: 12px; margin-bottom: 20px; }
+.owner-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.owner-form { display: grid; gap: 8px; max-width: 480px; }
+.invite { background: var(--panel-2); padding: 2px 8px; border-radius: 6px; font-size: 15px; letter-spacing: 1px; user-select: all; }
+.ok { color: var(--ok); }

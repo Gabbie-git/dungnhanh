@@ -51,7 +51,7 @@ Mặc định, video/nhạc/ảnh được lưu vào **một kho GitHub riêng**
 1. Tạo kho mới tại [github.com/new](https://github.com/new), tên `dungnhanh-storage`, chọn **Private**, tick **Add a README file** (kho phải có ít nhất 1 commit).
 2. Tạo token tại [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new):
    **Repository access → Only select repositories →** `dungnhanh-storage`; **Permissions → Contents → Read and write**. Bấm **Generate token** và chép lại.
-3. Nếu tên kho khác `Gabbie-git/dungnhanh-storage`, sửa `GITHUB_REPO` trong `wrangler.jsonc`.
+3. Đăng nhập bằng tài khoản chủ trang, dán token và tên kho ở trang **Dự án → Nơi lưu video**, bấm **Kết nối**.
 
 Giới hạn khi lưu trên GitHub: mỗi file tối đa **25MB**, cả kho nên dưới vài GB. Phù hợp clip ngắn cho nhóm nhỏ.
 Muốn file lớn hơn (tới ~95MB) và tua mượt hơn, hãy dùng **Cloudflare R2**: bật R2 trong Dashboard, tạo bucket
@@ -60,11 +60,11 @@ Muốn file lớn hơn (tới ~95MB) và tua mượt hơn, hãy dùng **Cloudfla
 ### Cách 1: Qua giao diện Cloudflare (không cần cài gì)
 
 1. **Workers & Pages → Create → Import a repository**, chọn kho GitHub `dungnhanh`. Để mặc định: Build command trống, Deploy command `npx wrangler deploy`.
-2. Sau lần deploy đầu, vào **dungnhanh → Settings → Variables and Secrets → Add**, thêm 3 mục loại **Secret**:
-   - `ANTHROPIC_API_KEY`: khóa API Claude
-   - `INVITE_CODE`: mã mời bạn tự đặt, ví dụ `hoi-ban-than-2026`
-   - `GITHUB_TOKEN`: token GitHub ở phần Lưu trữ file
-3. Mở địa chỉ `https://dungnhanh.<tên-bạn>.workers.dev`, đăng ký bằng mã mời, rồi gửi địa chỉ và mã mời cho bạn bè.
+2. Mở địa chỉ `https://dungnhanh.<tên-bạn>.workers.dev` và **đăng ký tài khoản đầu tiên**: tài khoản này là chủ trang, không cần mã mời.
+3. Ở trang **Dự án**, chủ trang thấy:
+   - **Mã mời** (tự tạo): gửi cho bạn bè kèm link trang để họ đăng ký.
+   - **Nơi lưu video**: dán token GitHub (phần Lưu trữ file ở trên) rồi bấm **Kết nối**.
+4. (Không bắt buộc) Để bật trợ lý AI: vào **dungnhanh → Settings → Variables and Secrets → Add**, chọn loại **Secret**, tên `ANTHROPIC_API_KEY`, giá trị là khóa Claude, rồi bấm **Deploy**.
 
 Từ đó, mỗi lần có mã mới trên nhánh `main`, Cloudflare tự build và cập nhật trang.
 
@@ -78,9 +78,8 @@ cd dungnhanh
 npm install
 npx wrangler login                          # đăng nhập Cloudflare
 npx wrangler deploy                         # tự build, tự tạo D1, rồi đưa lên mạng
-npx wrangler secret put ANTHROPIC_API_KEY   # dán khóa Claude
-npx wrangler secret put INVITE_CODE         # tự đặt mã mời
-npx wrangler secret put GITHUB_TOKEN        # token GitHub để lưu file
+npx wrangler secret put ANTHROPIC_API_KEY   # dán khóa Claude (không bắt buộc)
+# Mã mời và token GitHub: chủ trang chỉnh ngay trong ứng dụng (hoặc đặt secret INVITE_CODE / GITHUB_TOKEN)
 ```
 
 ## Chạy thử trên máy

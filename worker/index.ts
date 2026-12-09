@@ -37,7 +37,45 @@ const SCHEMA = [
   "CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id, updated_at DESC)",
   "CREATE TABLE IF NOT EXISTS media ( id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, duration REAL NOT NULL DEFAULT 0, width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL )",
   "CREATE INDEX IF NOT EXISTS idx_media_user ON media(user_id, created_at DESC)",
+  "CREATE TABLE IF NOT EXISTS settings ( key TEXT PRIMARY KEY, value TEXT NOT NULL )",
 ];
+
+// ---------- Cài đặt chung (lưu trong D1, chủ trang chỉnh trong ứng dụng) ----------
+
+async function getSetting(env: Env, key: string) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(key).first<{ value: string }>();
+  return row?.value ?? null;
+}
+async function setSetting(env: Env, key: string, value: string | null) {
+  if (value === null) await env.DB.prepare("DELETE FROM settings WHERE key = ?").bind(key).run();
+  else await env.DB.prepare("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(key, value).run();
+}
+
+/** Mã mời: lấy từ biến INVITE_CODE nếu có, không thì tự tạo một lần và lưu trong D1. */
+async function getInviteCode(env: Env) {
+  if (env.INVITE_CODE) return env.INVITE_CODE;
+  let code = await getSetting(env, "invite_code");
+  if (!code) {
+    code = toHex(crypto.getRandomValues(new Uint8Array(4)));
+    await setSetting(env, "invite_code", code);
+  }
+  return code;
+}
+
+/** Chủ trang là tài khoản đăng ký đầu tiên. */
+async function isOwner(env: Env, userId: string) {
+  const row = await env.DB.prepare("SELECT id FROM users ORDER BY created_at ASC LIMIT 1").first<{ id: string }>();
+  return row?.id === userId;
+}
+
+/** Nơi lưu file: ưu tiên cấu hình Cloudflare, sau đó tới token GitHub dán trong ứng dụng. */
+async function resolveStorage(env: Env) {
+  const direct = getStorage(env);
+  if (direct) return direct;
+  const token = await getSetting(env, "github_token");
+  const repo = (await getSetting(env, "github_repo")) ?? env.GITHUB_REPO;
+  return token && repo ? getStorage({ ...env, GITHUB_TOKEN: token, GITHUB_REPO: repo }) : null;
+}
 let schemaReady: Promise<unknown> | null = null;
 function ensureSchema(env: Env) {
   schemaReady ??= env.DB.batch(SCHEMA.map((q) => env.DB.prepare(q))).catch((e) => {
@@ -129,8 +167,19 @@ async function readJson<T>(request: Request): Promise<T> {
 
 async function handleAuth(request: Request, env: Env, action: string) {
   if (action === "me" && request.method === "GET") {
-    const storage = getStorage(env);
-    return json({ user: await getUser(request, env), storage: storage ? { kind: storage.kind, maxBytes: storage.maxBytes } : null, ai: !!env.ANTHROPIC_API_KEY });
+    const storage = await resolveStorage(env);
+    const user = await getUser(request, env);
+    const owner = user ? await isOwner(env, user.id) : false;
+    const hasUsers = !!(await env.DB.prepare("SELECT id FROM users LIMIT 1").first());
+    return json({
+      user,
+      owner,
+      firstUser: !hasUsers,
+      inviteCode: owner ? await getInviteCode(env) : undefined,
+      githubRepo: owner ? ((await getSetting(env, "github_repo")) ?? env.GITHUB_REPO ?? "") : undefined,
+      storage: storage ? { kind: storage.kind, maxBytes: storage.maxBytes } : null,
+      ai: !!env.ANTHROPIC_API_KEY,
+    });
   }
   if (action === "logout" && request.method === "POST") {
     const token = getCookie(request, "dn_session");
@@ -142,8 +191,11 @@ async function handleAuth(request: Request, env: Env, action: string) {
     const email = (body.email ?? "").trim().toLowerCase();
     const name = (body.name ?? "").trim() || email.split("@")[0];
     const password = body.password ?? "";
-    if (!env.INVITE_CODE) throw new HttpError(500, "Máy chủ chưa đặt INVITE_CODE.");
-    if (!timingSafeEqual(body.invite ?? "", env.INVITE_CODE)) throw new HttpError(403, "Mã mời không đúng.");
+    // Tài khoản đầu tiên (chủ trang) không cần mã mời; các tài khoản sau phải có mã.
+    const hasUsers = await env.DB.prepare("SELECT id FROM users LIMIT 1").first();
+    if (hasUsers && !timingSafeEqual((body.invite ?? "").trim(), await getInviteCode(env))) {
+      throw new HttpError(403, "Mã mời không đúng. Hãy hỏi người lập trang để lấy mã.");
+    }
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "Email không hợp lệ.");
     if (password.length < 6) throw new HttpError(400, "Mật khẩu cần ít nhất 6 ký tự.");
     const exists = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
@@ -173,6 +225,34 @@ async function handleAuth(request: Request, env: Env, action: string) {
     });
   }
   throw new HttpError(404, "Không tìm thấy.");
+}
+
+async function handleSettings(request: Request, env: Env, user: SessionUser) {
+  if (request.method !== "PUT") throw new HttpError(405, "Phương thức không hỗ trợ.");
+  if (!(await isOwner(env, user.id))) throw new HttpError(403, "Chỉ chủ trang mới đổi được cài đặt.");
+  const body = await readJson<{ github_token?: string; github_repo?: string; new_invite?: boolean }>(request);
+  if (body.new_invite) {
+    if (env.INVITE_CODE) throw new HttpError(400, "Mã mời đang được đặt cố định trong Cloudflare (INVITE_CODE).");
+    await setSetting(env, "invite_code", toHex(crypto.getRandomValues(new Uint8Array(4))));
+  }
+  if (body.github_token !== undefined || body.github_repo !== undefined) {
+    const token = (body.github_token ?? "").trim() || (await getSetting(env, "github_token"));
+    const repo = (body.github_repo ?? "").trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, "") ||
+      (await getSetting(env, "github_repo")) || env.GITHUB_REPO || "";
+    if (!token) throw new HttpError(400, "Hãy dán token GitHub.");
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new HttpError(400, "Tên kho phải có dạng ten-tai-khoan/ten-kho.");
+    // Kiểm tra token có quyền ghi vào kho không.
+    const res = await fetch(`${env.GITHUB_API_URL ?? "https://api.github.com"}/repos/${repo}`, {
+      headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "dungnhanh-video-editor" },
+    });
+    if (res.status === 401) throw new HttpError(400, "Token GitHub không hợp lệ hoặc đã hết hạn.");
+    if (!res.ok) throw new HttpError(400, `Token không thấy kho ${repo}. Kiểm tra tên kho và phần "Repository access" của token.`);
+    const info = (await res.json()) as { permissions?: { push?: boolean }; size?: number };
+    if (info.permissions && !info.permissions.push) throw new HttpError(400, `Token chưa có quyền ghi vào ${repo} (cần Contents: Read and write).`);
+    await setSetting(env, "github_token", token);
+    await setSetting(env, "github_repo", repo);
+  }
+  return json({ ok: true });
 }
 
 async function handleProjects(request: Request, env: Env, user: SessionUser, id?: string) {
@@ -223,7 +303,7 @@ async function handleProjects(request: Request, env: Env, user: SessionUser, id?
 }
 
 async function handleMedia(request: Request, env: Env, user: SessionUser, id?: string) {
-  const storage = getStorage(env);
+  const storage = await resolveStorage(env);
   if (!id) {
     if (request.method === "GET") {
       const { results } = await env.DB.prepare(
@@ -236,7 +316,7 @@ async function handleMedia(request: Request, env: Env, user: SessionUser, id?: s
     if (request.method === "POST") {
       // Tải file lên: body là nội dung file, thông tin kèm theo trong query string.
       const url = new URL(request.url);
-      if (!storage) throw new HttpError(503, "Chưa cài nơi lưu file. Xem phần \"Lưu trữ file\" trong README.");
+      if (!storage) throw new HttpError(503, "Chưa kết nối nơi lưu file. Chủ trang cần dán token GitHub ở trang Dự án.");
       const kind = url.searchParams.get("kind") ?? "";
       if (!["video", "audio", "image"].includes(kind)) throw new HttpError(400, "Loại file không hỗ trợ.");
       const size = Number(request.headers.get("content-length") ?? 0);
@@ -349,6 +429,7 @@ async function handleApi(request: Request, env: Env, path: string[]): Promise<Re
   const [section, id] = path;
   if (section === "auth") return handleAuth(request, env, id ?? "");
   const user = await requireUser(request, env);
+  if (section === "settings") return handleSettings(request, env, user);
   if (section === "projects") return handleProjects(request, env, user, id);
   if (section === "media") return handleMedia(request, env, user, id);
   if (section === "agent") return handleAgent(request, env);

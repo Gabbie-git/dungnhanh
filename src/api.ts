@@ -14,6 +14,15 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 const post = (body: unknown, method = "POST"): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export type StorageInfo = { kind: "r2" | "github"; maxBytes: number } | null;
+export interface MeResponse {
+  user: User | null;
+  owner?: boolean;
+  firstUser?: boolean;
+  inviteCode?: string;
+  githubRepo?: string;
+  storage: StorageInfo;
+  ai?: boolean;
+}
 /** Thông tin nơi lưu file, lấy từ máy chủ khi mở trang. */
 export let storageInfo: StorageInfo = null;
 /** Máy chủ đã có khóa Claude chưa. */
@@ -21,7 +30,7 @@ export let aiEnabled = true;
 
 export const api = {
   me: async () => {
-    const r = await call<{ user: User | null; storage: StorageInfo; ai?: boolean }>("auth/me");
+    const r = await call<MeResponse>("auth/me");
     storageInfo = r.storage;
     aiEnabled = r.ai !== false;
     return r;
@@ -30,6 +39,8 @@ export const api = {
   register: (b: { email: string; name: string; password: string; invite: string }) =>
     call<{ user: User }>("auth/register", post(b)),
   logout: () => call("auth/logout", { method: "POST" }),
+  saveSettings: (b: { github_token?: string; github_repo?: string; new_invite?: boolean }) =>
+    call<{ ok: true }>("settings", post(b, "PUT")),
 
   listProjects: () => call<{ projects: ProjectSummary[] }>("projects"),
   createProject: (name: string, data: ProjectData) => call<{ project: Project }>("projects", post({ name, data })),
