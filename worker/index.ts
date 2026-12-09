@@ -9,10 +9,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessageParam } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { AGENT_SYSTEM_PROMPT, AGENT_TOOLS } from "../shared/agentTools";
+import { getStorage, StorageError, type StorageEnv } from "./storage";
 
-export interface Env {
+export interface Env extends StorageEnv {
   DB: D1Database;
-  MEDIA: R2Bucket;
   AI: Ai;
   ASSETS: Fetcher;
   ANTHROPIC_API_KEY: string;
@@ -28,7 +28,6 @@ interface SessionUser {
 
 const SESSION_DAYS = 30;
 const NON_STRICT_TOOLS = new Set(["split_at", "delete_clip", "delete_text", "remove_music", "set_transition"]);
-const MAX_UPLOAD_BYTES = 95 * 1024 * 1024; // gói miễn phí của Workers giới hạn body ~100MB
 
 // Tự tạo bảng trong D1 ở lần chạy đầu (giống schema.sql), nên không cần chạy lệnh khởi tạo riêng.
 const SCHEMA = [
@@ -130,7 +129,8 @@ async function readJson<T>(request: Request): Promise<T> {
 
 async function handleAuth(request: Request, env: Env, action: string) {
   if (action === "me" && request.method === "GET") {
-    return json({ user: await getUser(request, env) });
+    const storage = getStorage(env);
+    return json({ user: await getUser(request, env), storage: storage ? { kind: storage.kind, maxBytes: storage.maxBytes } : null });
   }
   if (action === "logout" && request.method === "POST") {
     const token = getCookie(request, "dn_session");
@@ -223,6 +223,7 @@ async function handleProjects(request: Request, env: Env, user: SessionUser, id?
 }
 
 async function handleMedia(request: Request, env: Env, user: SessionUser, id?: string) {
+  const storage = getStorage(env);
   if (!id) {
     if (request.method === "GET") {
       const { results } = await env.DB.prepare(
@@ -235,20 +236,22 @@ async function handleMedia(request: Request, env: Env, user: SessionUser, id?: s
     if (request.method === "POST") {
       // Tải file lên: body là nội dung file, thông tin kèm theo trong query string.
       const url = new URL(request.url);
+      if (!storage) throw new HttpError(503, "Chưa cài nơi lưu file. Xem phần \"Lưu trữ file\" trong README.");
       const kind = url.searchParams.get("kind") ?? "";
       if (!["video", "audio", "image"].includes(kind)) throw new HttpError(400, "Loại file không hỗ trợ.");
       const size = Number(request.headers.get("content-length") ?? 0);
-      if (size > MAX_UPLOAD_BYTES) throw new HttpError(413, "File quá lớn (tối đa ~95MB mỗi file).");
+      if (size > storage.maxBytes)
+        throw new HttpError(413, `File quá lớn (tối đa ${Math.round(storage.maxBytes / 1048576)}MB mỗi file).`);
       if (!request.body) throw new HttpError(400, "Thiếu nội dung file.");
       const mid = newId();
       const mime = request.headers.get("content-type") || "application/octet-stream";
-      const obj = await env.MEDIA.put(`${user.id}/${mid}`, request.body, { httpMetadata: { contentType: mime } });
+      const storedSize = await storage.put(`${user.id}/${mid}`, request.body, mime, size);
       const item = {
         id: mid,
         name: (url.searchParams.get("name") ?? "file").slice(0, 200),
         kind,
         mime,
-        size: obj.size,
+        size: storedSize,
         duration: Number(url.searchParams.get("duration") ?? 0) || 0,
         width: Number(url.searchParams.get("width") ?? 0) || 0,
         height: Number(url.searchParams.get("height") ?? 0) || 0,
@@ -267,37 +270,15 @@ async function handleMedia(request: Request, env: Env, user: SessionUser, id?: s
       .first<{ id: string; mime: string }>();
     if (!row) throw new HttpError(404, "Không tìm thấy file.");
     const key = `${user.id}/${id}`;
+    if (!storage) throw new HttpError(503, "Chưa cài nơi lưu file.");
     if (request.method === "GET") {
       // Hỗ trợ Range để trình duyệt tua video được.
-      const obj = await env.MEDIA.get(key, { range: request.headers });
-      if (!obj) throw new HttpError(404, "Không tìm thấy file.");
-      const headers = new Headers();
-      obj.writeHttpMetadata(headers);
-      headers.set("etag", obj.httpEtag);
-      headers.set("accept-ranges", "bytes");
-      headers.set("cache-control", "private, max-age=86400");
-      let status = 200;
-      const r = obj.range as { offset?: number; length?: number; suffix?: number } | undefined;
-      if (r && request.headers.has("range")) {
-        let start: number;
-        let len: number;
-        if (r.suffix !== undefined) {
-          len = Math.min(r.suffix, obj.size);
-          start = obj.size - len;
-        } else {
-          start = r.offset ?? 0;
-          len = r.length ?? obj.size - start;
-        }
-        headers.set("content-range", `bytes ${start}-${start + len - 1}/${obj.size}`);
-        headers.set("content-length", String(len));
-        status = 206;
-      } else {
-        headers.set("content-length", String(obj.size));
-      }
-      return new Response(obj.body, { status, headers });
+      const res = await storage.get(key, request, row.mime);
+      if (!res) throw new HttpError(404, "Không tìm thấy file.");
+      return res;
     }
     if (request.method === "DELETE") {
-      await env.MEDIA.delete(key);
+      await storage.delete(key);
       await env.DB.prepare("DELETE FROM media WHERE id = ? AND user_id = ?").bind(id, user.id).run();
       return json({ ok: true });
     }
@@ -389,7 +370,7 @@ export default {
         await ensureSchema(env);
         return await handleApi(request, env, path);
       } catch (err) {
-        if (err instanceof HttpError) return json({ error: err.message }, err.status);
+        if (err instanceof HttpError || err instanceof StorageError) return json({ error: err.message }, err.status);
         console.error(err);
         return json({ error: "Lỗi máy chủ, vui lòng thử lại." }, 500);
       }

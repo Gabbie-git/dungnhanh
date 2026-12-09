@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { MediaItem } from "../../shared/types";
-import { api, mediaUrl, uploadMedia } from "../api";
+import { api, mediaUrl, storageInfo, uploadMedia } from "../api";
 import { kindOf, probeFile } from "../media";
 
 interface Props {
@@ -24,6 +24,10 @@ export function MediaBin({ media, onUploaded, onDeleted, onAddToTimeline, onAddM
       const kind = kindOf(file);
       if (!kind) {
         setError(`Không hỗ trợ file "${file.name}".`);
+        continue;
+      }
+      if (storageInfo && file.size > storageInfo.maxBytes) {
+        setError(`"${file.name}" lớn hơn ${Math.round(storageInfo.maxBytes / 1048576)}MB. Hãy nén hoặc cắt ngắn bớt rồi tải lại.`);
         continue;
       }
       setUploads((u) => [...u, { name: file.name, p: 0 }]);
@@ -70,7 +74,12 @@ export function MediaBin({ media, onUploaded, onDeleted, onAddToTimeline, onAddM
         ⬆ Tải video, nhạc, ảnh
         <input type="file" multiple accept="video/*,audio/*,image/*" hidden onChange={(e) => e.target.files && handleFiles(e.target.files)} />
       </label>
-      <p className="hint">Hoặc kéo thả file vào đây. File được lưu trên đám mây, mở ở máy nào cũng có.</p>
+      <p className="hint">
+        Hoặc kéo thả file vào đây.{" "}
+        {storageInfo
+          ? `File được lưu trên ${storageInfo.kind === "github" ? "GitHub" : "Cloudflare R2"} (tối đa ${Math.round(storageInfo.maxBytes / 1048576)}MB mỗi file), mở ở máy nào cũng có.`
+          : "Máy chủ chưa cài nơi lưu file nên chưa tải lên được."}
+      </p>
       {error && <p className="error">{error}</p>}
       {uploads.map((u) => (
         <div key={u.name} className="upload">

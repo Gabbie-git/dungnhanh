@@ -13,8 +13,16 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const post = (body: unknown, method = "POST"): RequestInit => ({ method, body: JSON.stringify(body) });
 
+export type StorageInfo = { kind: "r2" | "github"; maxBytes: number } | null;
+/** Thông tin nơi lưu file, lấy từ máy chủ khi mở trang. */
+export let storageInfo: StorageInfo = null;
+
 export const api = {
-  me: () => call<{ user: User | null }>("auth/me"),
+  me: async () => {
+    const r = await call<{ user: User | null; storage: StorageInfo }>("auth/me");
+    storageInfo = r.storage;
+    return r;
+  },
   login: (email: string, password: string) => call<{ user: User }>("auth/login", post({ email, password })),
   register: (b: { email: string; name: string; password: string; invite: string }) =>
     call<{ user: User }>("auth/register", post(b)),

@@ -17,7 +17,7 @@ Mã nguồn mở, chạy trên Cloudflare (gần như miễn phí với nhóm b�
 | 📐 **Khổ hình** | 9:16 (TikTok, Reels, Shorts), 16:9 (YouTube), 1:1 |
 | ⬇️ **Xuất MP4** | Xử lý ngay trên máy người dùng bằng ffmpeg.wasm, không tốn tiền máy chủ |
 | 🤖 **Trợ lý AI** | Claude hiểu yêu cầu tiếng Việt và tự gọi các lệnh chỉnh sửa |
-| ☁️ **Lưu trữ đám mây** | Video, nhạc, ảnh lưu trên Cloudflare R2; dự án tự lưu, mở ở máy nào cũng được |
+| ☁️ **Lưu trữ đám mây** | Video, nhạc, ảnh lưu vào kho GitHub riêng của bạn (hoặc Cloudflare R2); dự án tự lưu, mở ở máy nào cũng được |
 | 👥 **Nhiều người dùng** | Đăng ký bằng mã mời, mỗi người có kho riêng |
 
 ## Cách hoạt động
@@ -29,7 +29,7 @@ Trình duyệt (React + ffmpeg.wasm)
    ▼
 Cloudflare Worker (worker/index.ts)
    ├── D1 (SQLite)        tài khoản, phiên đăng nhập, dự án
-   ├── R2                 file video / nhạc / ảnh
+   ├── GitHub hoặc R2     file video / nhạc / ảnh
    ├── Workers AI         Whisper nhận giọng nói tiếng Việt
    └── Claude API         trợ lý AI chọn lệnh chỉnh sửa
 ```
@@ -41,17 +41,30 @@ cho tới khi xong. Danh sách lệnh nằm trong [`shared/agentTools.ts`](share
 
 ## Triển khai lên Cloudflare
 
-Bạn cần tài khoản Cloudflare và khóa API Claude (lấy tại [console.anthropic.com](https://console.anthropic.com) → **API Keys** → **Create Key**).
-Cơ sở dữ liệu D1, kho R2 và các bảng dữ liệu được **tạo tự động** ở lần deploy và lần mở trang đầu tiên.
+Bạn cần tài khoản Cloudflare, tài khoản GitHub và khóa API Claude (lấy tại [console.anthropic.com](https://console.anthropic.com) → **API Keys** → **Create Key**).
+Cơ sở dữ liệu D1 và các bảng dữ liệu được **tạo tự động** ở lần deploy và lần mở trang đầu tiên.
+
+### Lưu trữ file
+
+Mặc định, video/nhạc/ảnh được lưu vào **một kho GitHub riêng** (miễn phí, không cần bật gì thêm trên Cloudflare):
+
+1. Tạo kho mới tại [github.com/new](https://github.com/new), tên `dungnhanh-storage`, chọn **Private**, tick **Add a README file** (kho phải có ít nhất 1 commit).
+2. Tạo token tại [github.com/settings/personal-access-tokens/new](https://github.com/settings/personal-access-tokens/new):
+   **Repository access → Only select repositories →** `dungnhanh-storage`; **Permissions → Contents → Read and write**. Bấm **Generate token** và chép lại.
+3. Nếu tên kho khác `Gabbie-git/dungnhanh-storage`, sửa `GITHUB_REPO` trong `wrangler.jsonc`.
+
+Giới hạn khi lưu trên GitHub: mỗi file tối đa **25MB**, cả kho nên dưới vài GB. Phù hợp clip ngắn cho nhóm nhỏ.
+Muốn file lớn hơn (tới ~95MB) và tua mượt hơn, hãy dùng **Cloudflare R2**: bật R2 trong Dashboard, tạo bucket
+`dungnhanh-media`, rồi bỏ dấu `//` ở dòng `r2_buckets` trong `wrangler.jsonc`. Khi có R2, ứng dụng tự dùng R2.
 
 ### Cách 1: Qua giao diện Cloudflare (không cần cài gì)
 
-1. Vào **Cloudflare Dashboard → R2** và bấm kích hoạt R2 nếu chưa làm (gói miễn phí 10GB, có thể phải nhập thẻ nhưng không bị trừ tiền nếu dùng trong hạn mức).
-2. **Workers & Pages → Create → Import a repository**, chọn kho GitHub này. Để mặc định: Build command trống, Deploy command `npx wrangler deploy`.
-3. Sau lần deploy đầu, vào **dungnhanh → Settings → Variables and Secrets → Add**, thêm 2 mục loại **Secret**:
+1. **Workers & Pages → Create → Import a repository**, chọn kho GitHub `dungnhanh`. Để mặc định: Build command trống, Deploy command `npx wrangler deploy`.
+2. Sau lần deploy đầu, vào **dungnhanh → Settings → Variables and Secrets → Add**, thêm 3 mục loại **Secret**:
    - `ANTHROPIC_API_KEY`: khóa API Claude
    - `INVITE_CODE`: mã mời bạn tự đặt, ví dụ `hoi-ban-than-2026`
-4. Mở địa chỉ `https://dungnhanh.<tên-bạn>.workers.dev`, đăng ký bằng mã mời, rồi gửi địa chỉ và mã mời cho bạn bè.
+   - `GITHUB_TOKEN`: token GitHub ở phần Lưu trữ file
+3. Mở địa chỉ `https://dungnhanh.<tên-bạn>.workers.dev`, đăng ký bằng mã mời, rồi gửi địa chỉ và mã mời cho bạn bè.
 
 Từ đó, mỗi lần có mã mới trên nhánh `main`, Cloudflare tự build và cập nhật trang.
 
@@ -64,9 +77,10 @@ git clone https://github.com/Gabbie-git/dungnhanh.git
 cd dungnhanh
 npm install
 npx wrangler login                          # đăng nhập Cloudflare
-npx wrangler deploy                         # tự build, tự tạo D1 + R2, rồi đưa lên mạng
+npx wrangler deploy                         # tự build, tự tạo D1, rồi đưa lên mạng
 npx wrangler secret put ANTHROPIC_API_KEY   # dán khóa Claude
 npx wrangler secret put INVITE_CODE         # tự đặt mã mời
+npx wrangler secret put GITHUB_TOKEN        # token GitHub để lưu file
 ```
 
 ## Chạy thử trên máy
@@ -81,12 +95,12 @@ Phụ đề tự động dùng Workers AI nên cần `npx wrangler login` kể c
 
 ## Chi phí và giới hạn
 
-- **Cloudflare (gói miễn phí)**: 100.000 lượt gọi API/ngày, R2 10GB, Workers AI 10.000 "neurons"/ngày
+- **Cloudflare (gói miễn phí)**: 100.000 lượt gọi API/ngày, Workers AI 10.000 "neurons"/ngày
   (đủ cho vài chục phút phụ đề mỗi ngày). Nhóm bạn bè nhỏ thường không phải trả gì.
 - **Claude**: tính theo lượng chữ. Mặc định dùng `claude-opus-5-5` ở mức suy nghĩ thấp; mỗi yêu cầu chỉnh sửa
   thường chỉ tốn vài xu Mỹ. Muốn rẻ hơn, đổi `CLAUDE_MODEL` trong `wrangler.jsonc` thành `claude-sonnet-5-5`
   hoặc `claude-haiku-5-5`.
-- **Mỗi file tải lên tối đa ~95MB** (giới hạn của Workers gói miễn phí). Nên dùng video 720p/1080p ngắn.
+- **Mỗi file tải lên tối đa 25MB khi lưu trên GitHub**, ~95MB khi dùng R2. Nên dùng video 720p ngắn.
 - **Xuất video chạy trong trình duyệt**: video dài vài phút có thể mất vài phút để xuất. Lần đầu xuất cần tải bộ
   xử lý ffmpeg (~30MB, sau đó trình duyệt nhớ lại).
 

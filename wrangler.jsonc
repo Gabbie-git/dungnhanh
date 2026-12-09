@@ -18,12 +18,17 @@
       // Không cần database_id: lần deploy đầu wrangler tự tạo cơ sở dữ liệu và kho R2.
     }
   ],
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dungnhanh-media" }],
+  // Lưu file: mặc định dùng kho GitHub (đặt secret GITHUB_TOKEN và biến GITHUB_REPO).
+  // Muốn dùng Cloudflare R2 (nhanh hơn, file tới ~95MB): bật R2, tạo bucket rồi bỏ dấu // ở dòng dưới.
+  // "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "dungnhanh-media" }],
   "ai": { "binding": "AI" },
   "vars": {
-    "CLAUDE_MODEL": "claude-opus-5-5"
+    "CLAUDE_MODEL": "claude-opus-5-5",
+    // Kho GitHub để lưu video/nhạc/ảnh (nên để Private)
+    "GITHUB_REPO": "Gabbie-git/dungnhanh-storage"
   }
   // Bí mật (không ghi vào file này), đặt bằng `npx wrangler secret put <TÊN>`:
   //   ANTHROPIC_API_KEY  – khóa API của Claude
   //   INVITE_CODE        – mã mời để bạn bè đăng ký tài khoản
+  //   GITHUB_TOKEN       – token GitHub có quyền ghi vào kho GITHUB_REPO
 }
